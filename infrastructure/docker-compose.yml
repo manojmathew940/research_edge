@@ -19,6 +19,17 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: battery-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@battery-research.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
 
 volumes:
   postgres_data: 
+

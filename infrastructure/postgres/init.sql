@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_pdf_assets_openalex_id ON pdf_assets(openalex_id)
 CREATE INDEX IF NOT EXISTS idx_pdf_assets_processing_status ON pdf_assets(processing_status);
 
 -- Create a view for easy querying of papers with PDF status
-CREATE VIEW IF NOT EXISTS papers_with_pdf_status AS
+CREATE OR REPLACE VIEW papers_with_pdf_status AS
 SELECT 
     w.openalex_id,
     w.doi,
