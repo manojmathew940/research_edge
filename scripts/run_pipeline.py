@@ -22,45 +22,52 @@ from config.settings import settings
 
 # Configure logging
 logging.basicConfig(
-    level=getattr(logging, settings.LOG_LEVEL),
-    format=settings.LOG_FORMAT
+    level=getattr(logging, settings.LOG_LEVEL), format=settings.LOG_FORMAT
 )
 logger = logging.getLogger(__name__)
+
 
 @click.group()
 def cli():
     """Battery Literature GraphRAG Pipeline CLI."""
     pass
 
+
 @cli.command()
 def harvest():
     """Harvest metadata from OpenAlex."""
     print("TODO: Implement OpenAlex harvesting")
+
 
 @cli.command()
 def download_pdfs():
     """Download open-access PDFs."""
     print("TODO: Implement PDF downloading")
 
+
 @cli.command()
 def parse_pdfs():
     """Parse PDFs with GROBID."""
     print("TODO: Implement PDF parsing")
+
 
 @cli.command()
 def build_index():
     """Build search index."""
     print("TODO: Implement search index building")
 
+
 @cli.command()
 def build_graph():
     """Build knowledge graph."""
     print("TODO: Implement knowledge graph building")
+
 
 @cli.command()
 def serve():
     """Start the GraphRAG API server."""
     print("TODO: Implement API server")
 
-if __name__ == '__main__':
-    cli() 
+
+if __name__ == "__main__":
+    cli()

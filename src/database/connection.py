@@ -2,6 +2,7 @@
 Basic PostgreSQL connection using psycopg2.
 This module handles connecting to your battery_literature database.
 """
+
 import psycopg2
 import psycopg2.extras
 import os
@@ -14,12 +15,13 @@ logger = logging.getLogger(__name__)
 
 # Database connection parameters
 DB_CONFIG = {
-    'host': 'localhost',
-    'port': 5432,
-    'database': 'battery_literature',
-    'user': 'postgres',
-    'password': 'postgres'
+    "host": "localhost",
+    "port": 5432,
+    "database": "battery_literature",
+    "user": "postgres",
+    "password": "postgres",
 }
+
 
 def get_connection():
     try:
@@ -28,6 +30,7 @@ def get_connection():
     except psycopg2.Error as e:
         logger.error(f"Database connection failed: {e}")
         raise
+
 
 def execute_query(query: str, params: Optional[tuple] = None) -> Optional[list]:
     try:
@@ -47,6 +50,7 @@ def execute_query(query: str, params: Optional[tuple] = None) -> Optional[list]:
     except Exception as e:
         logger.error(f"Query execution failed: {e}")
         return None
+
 
 def test_connection():
     query = """
@@ -71,12 +75,13 @@ def test_all_data():
         FROM works_raw
         ORDER BY id;
     """
-    
+
     results = execute_query(query)
     return results
+
 
 if __name__ == "__main__":
     test_connection()
 
-    #results = test_all_data()
-    #print(results)
+    # results = test_all_data()
+    # print(results)
