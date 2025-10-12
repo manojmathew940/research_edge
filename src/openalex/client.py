@@ -1,6 +1,6 @@
 """
-OpenAlex API client functions for fetching academic paper data.
-Focuses on battery research papers for the GraphRAG pipeline.
+OpenAlex API client for fetching battery research papers.
+Simple, focused interface for the GraphRAG pipeline.
 """
 
 import requests
@@ -15,17 +15,18 @@ logger = logging.getLogger(__name__)
 
 # OpenAlex API configuration
 OPENALEX_BASE_URL = "https://api.openalex.org"
+DEFAULT_EMAIL = "manojmathew940@gmail.com"
 REQUEST_DELAY = 0.1
 
 
 def make_request(endpoint: str, params: Dict[str, Any] = None) -> Optional[Dict]:
+    """Make a request to OpenAlex API with error handling."""
     if params is None:
         params = {}
 
-    # Add polite email header
+    # Add polite email header - OpenAlex requires this
     headers = {"User-Agent": f"Battery Research Pipeline (mailto:{DEFAULT_EMAIL})"}
 
-    # Build URL
     url = f"{OPENALEX_BASE_URL}{endpoint}"
     if params:
         url += "?" + urlencode(params)
@@ -35,7 +36,7 @@ def make_request(endpoint: str, params: Dict[str, Any] = None) -> Optional[Dict]
         response = requests.get(url, headers=headers, timeout=30)
         response.raise_for_status()
 
-        # Be polite - small delay between requests
+        # Small delay between requests
         time.sleep(REQUEST_DELAY)
 
         return response.json()
@@ -45,241 +46,124 @@ def make_request(endpoint: str, params: Dict[str, Any] = None) -> Optional[Dict]
         return None
 
 
-def search_papers(
-    query: str, limit: int = 10, filters: Dict[str, str] = None
+def get_papers_by_topic(
+    topic: str, date_range: str = None, max_papers: int = 100, is_oa: bool = True
 ) -> Optional[List[Dict]]:
     """
-    Search for papers using OpenAlex API.
-
-    Args:
-        query: Search query string
-        limit: Maximum number of results (default 10)
-        filters: Additional filters (publication_year, type, etc.)
-
-    Returns:
-        List of paper objects or None if failed
+    Examples:
+        papers = get_papers_by_topic("state_of_charge", "2020-2024", 500)
+        papers = get_papers_by_topic("SOC", "2023", 50, is_oa=False)  # Include non-OA papers
     """
-    params = {
-        "search": query,
-        "per-page": min(limit, 200),  # OpenAlex max is 200 per page
-        "sort": "cited_by_count:desc",  # Sort by most cited first
-    }
-
-    # Add filters if provided
-    if filters:
-        for key, value in filters.items():
-            params[key] = value
-
-    response = make_request("/works", params)
-
-    if response and "results" in response:
-        papers = response["results"]
-        logger.info(f"Found {len(papers)} papers for query: '{query}'")
-        return papers
-
-    return None
-
-
-def search_battery_papers(
-    limit: int = 50, year_range: str = None
-) -> Optional[List[Dict]]:
-    """
-    Search specifically for battery research papers.
-
-    Args:
-        limit: Maximum number of results
-        year_range: Year filter (e.g., "2020-2024")
-
-    Returns:
-        List of battery-related papers
-    """
-    # Battery-focused search query
-    query = 'battery OR lithium-ion OR "state of charge" OR "battery management" OR "cell balancing"'
-
-    filters = {
-        "type": "article",  # Only research articles
-        "is_oa": "true",  # Only open access papers
-    }
-
-    if year_range:
-        filters["publication_year"] = year_range
-
-    return search_papers(query, limit, filters)
-
-
-def search_papers_by_topic(topic: str, limit: int = 25) -> Optional[List[Dict]]:
-    """
-    Search for papers by specific battery topic.
-
-    Args:
-        topic: Specific topic ("state of charge", "battery balancing", etc.)
-        limit: Maximum number of results
-
-    Returns:
-        List of papers on the topic
-    """
-    # Topic-specific queries
+    # Predefined topic queries for common battery research areas
+    # Using more specific terms and title/abstract focus
     topic_queries = {
-        "state_of_charge": '"state of charge" OR "SOC estimation" OR "charge estimation"',
-        "state_of_health": '"state of health" OR "SOH" OR "battery degradation"',
-        "cell_balancing": '"cell balancing" OR "battery balancing" OR "equalization"',
-        "battery_management": '"battery management system" OR "BMS" OR "battery controller"',
-        "thermal_management": '"thermal management" OR "battery cooling" OR "temperature control"',
+        "state_of_charge": '"state of charge estimation" OR "SOC estimation" OR "state-of-charge estimation" OR "battery SOC" OR "SOC prediction" OR "SOC monitoring"',
+        "state_of_health": '"state of health estimation" OR "SOH estimation" OR "state-of-health" OR "battery SOH" OR "SOH prediction" OR "battery degradation"',
+        "cell_balancing": '"cell balancing" OR "battery balancing" OR "active balancing" OR "passive balancing" OR "equalization circuit"',
+        "battery_management": '"battery management system" OR "BMS design" OR "BMS architecture" OR "battery controller" OR "battery monitoring"',
+        "thermal_management": '"thermal management" OR "battery cooling" OR "battery heating" OR "thermal control" OR "temperature management"',
     }
 
-    query = topic_queries.get(topic.lower(), topic)
+    # Use predefined query if available, otherwise use the topic as-is
+    base_query = topic_queries.get(topic.lower(), topic)
 
-    filters = {"type": "article", "is_oa": "true"}
+    # Build base filters
+    filter_parts = ["type:article"]
 
-    return search_papers(query, limit, filters)
+    # Add open access filter if requested
+    if is_oa:
+        filter_parts.append("is_oa:true")
 
+    if date_range:
+        filter_parts.append(f"publication_year:{date_range}")
 
-def get_recent_papers(days: int = 30, limit: int = 20) -> Optional[List[Dict]]:
-    """
-    Get recently published battery papers.
+    # Always search in titles only for focused results
+    filter_parts.append(f"title.search:{base_query}")
 
-    Args:
-        days: Look back this many days
-        limit: Maximum number of results
+    filter_str = ",".join(filter_parts)
 
-    Returns:
-        List of recent papers
-    """
-    from datetime import datetime, timedelta
+    # Collect all papers across multiple pages
+    all_papers = []
+    page = 1
+    max_per_page = 200  # Open API Limit
 
-    # Calculate date range
-    end_date = datetime.now()
-    start_date = end_date - timedelta(days=days)
+    while len(all_papers) < max_papers:
+        # Calculate how many papers to request this time
+        remaining = max_papers - len(all_papers)
+        current_per_page = min(max_per_page, remaining)
 
-    query = "battery OR lithium-ion"
-    filters = {
-        "type": "article",
-        "from_publication_date": start_date.strftime("%Y-%m-%d"),
-        "to_publication_date": end_date.strftime("%Y-%m-%d"),
-    }
+        params = {
+            "per-page": current_per_page,
+            "page": page,
+            "sort": "cited_by_count:desc",
+            "filter": filter_str,
+        }
 
-    return search_papers(query, limit, filters)
+        # Debug: Print the filter being sent
+        if page == 1:
+            logger.info(f"DEBUG - Filter string: '{filter_str}'")
 
+        response = make_request("/works", params)
 
-def get_highly_cited_papers(
-    min_citations: int = 100, limit: int = 20
-) -> Optional[List[Dict]]:
-    """
-    Get highly cited battery papers.
+        if response and "results" in response:
+            papers = response["results"]
 
-    Args:
-        min_citations: Minimum citation count
-        limit: Maximum number of results
+            if not papers:
+                break
 
-    Returns:
-        List of highly cited papers
-    """
-    query = "battery OR lithium-ion"
-    filters = {"type": "article", "cited_by_count": f">={min_citations}"}
+            all_papers.extend(papers)
+            logger.info(
+                f"Page {page}: Got {len(papers)} papers (total: {len(all_papers)})"
+            )
 
-    return search_papers(query, limit, filters)
+            if len(papers) < current_per_page:
+                break
 
+            page += 1
+        else:
+            logger.warning(f"Failed to get page {page}")
+            break
 
-def get_papers_by_author(author_name: str, limit: int = 10) -> Optional[List[Dict]]:
-    """
-    Get papers by a specific author.
-
-    Args:
-        author_name: Author's name
-        limit: Maximum number of results
-
-    Returns:
-        List of papers by the author
-    """
-    query = f'author:"{author_name}"'
-
-    return search_papers(query, limit)
-
-
-def get_papers_by_institution(
-    institution_name: str, limit: int = 15
-) -> Optional[List[Dict]]:
-    """
-    Get papers from a specific institution.
-
-    Args:
-        institution_name: Institution name
-        limit: Maximum number of results
-
-    Returns:
-        List of papers from the institution
-    """
-    query = f'institutions.display_name:"{institution_name}"'
-
-    return search_papers(query, limit)
-
-
-def print_paper_summary(paper: Dict) -> None:
-    """
-    Print a nice summary of a paper.
-
-    Args:
-        paper: Paper object from OpenAlex
-    """
-    title = paper.get("title", "No title")
-    authors = paper.get("authorships", [])
-    author_names = [
-        auth.get("author", {}).get("display_name", "Unknown") for auth in authors[:3]
-    ]
-    citations = paper.get("cited_by_count", 0)
-    year = paper.get("publication_year", "Unknown")
-    doi = paper.get("doi", "No DOI")
-    openalex_id = paper.get("id", "").split("/")[-1] if paper.get("id") else "Unknown"
-
-    print(f"\n📄 {title}")
-    print(f"   Authors: {', '.join(author_names)}")
-    if len(authors) > 3:
-        print(f"   ... and {len(authors) - 3} more authors")
-    print(f"   Year: {year} | Citations: {citations}")
-    print(f"   DOI: {doi}")
-    print(f"   OpenAlex ID: {openalex_id}")
-
-
-def print_papers_summary(papers: List[Dict]) -> None:
-    """
-    Print a summary of multiple papers.
-
-    Args:
-        papers: List of paper objects
-    """
-    if not papers:
-        print("No papers found.")
-        return
-
-    print(f"\n🔍 Found {len(papers)} papers:")
-    print("=" * 60)
-
-    for i, paper in enumerate(papers, 1):
-        print(f"\n{i}.", end="")
-        print_paper_summary(paper)
+    if all_papers:
+        logger.info(
+            f"Found {len(all_papers)} total papers for topic '{topic}' in date range '{date_range}'"
+        )
+        return all_papers
+    else:
+        logger.warning(
+            f"No papers found for topic '{topic}' in date range '{date_range}'"
+        )
+        return None
 
 
 if __name__ == "__main__":
-    # Test the functions when run directly
-    print("🧪 Testing OpenAlex API Functions")
-    print("=" * 50)
+    topic = "state_of_charge"
+    date_range = "2024-2025"
+    max_papers = 100
+    is_oa = True  # Set to False to include non-open access papers
 
-    # Test 1: Search for battery papers
-    print("\n1. Searching for battery papers...")
-    battery_papers = search_battery_papers(limit=5)
-    if battery_papers:
-        print_papers_summary(battery_papers)
+    print(
+        f"\nSearching for '{topic}' papers from {date_range} (Open Access: {is_oa})..."
+    )
+    papers = get_papers_by_topic(topic, date_range, max_papers, is_oa)
 
-    # Test 2: Search by specific topic
-    print("\n2. Searching for state of charge papers...")
-    soc_papers = search_papers_by_topic("state_of_charge", limit=3)
-    if soc_papers:
-        print_papers_summary(soc_papers)
+    if papers:
+        for i, paper in enumerate(papers, 1):
+            title = paper.get("title", "No title")
+            year = paper.get("publication_year", "Unknown")
+            citations = paper.get("cited_by_count", 0)
 
-    # Test 3: Get highly cited papers
-    print("\n3. Getting highly cited papers...")
-    cited_papers = get_highly_cited_papers(min_citations=50, limit=3)
-    if cited_papers:
-        print_papers_summary(cited_papers)
+            journal = "Unknown Journal"
+            if paper.get("primary_location") and paper["primary_location"].get(
+                "source"
+            ):
+                journal = paper["primary_location"]["source"].get(
+                    "display_name", "Unknown Journal"
+                )
+            elif paper.get("host_venue") and paper["host_venue"].get("display_name"):
+                journal = paper["host_venue"]["display_name"]
 
-    print("\n✅ OpenAlex API testing complete!")
+            print(f"{i}. {title}")
+            print(f"   Journal: {journal} ({year}) - {citations} citations")
+    else:
+        print("No papers found")
