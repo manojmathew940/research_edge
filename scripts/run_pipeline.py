@@ -12,7 +12,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Optional
 
-from src.pipeline.openalex.harvester import OpenAlexHarvester
+from src.pipeline.openalex.ingester import OpenAlexIngester
 from src.pipeline.pdf_acquisition.downloader import PDFDownloader
 from src.pipeline.text_processing.grobid_parser import GrobidParser
 from src.pipeline.search_index.indexer import HybridSearchIndexer
