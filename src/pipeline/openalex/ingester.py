@@ -4,6 +4,7 @@ Fetches papers from OpenAlex and stores them in PostgreSQL.
 """
 
 import logging
+import json
 from typing import Optional, List, Dict
 from datetime import datetime
 
@@ -16,12 +17,6 @@ logger = logging.getLogger(__name__)
 
 
 class OpenAlexIngester:
-    """Ingests battery research metadata from OpenAlex and stores in PostgreSQL."""
-
-    def __init__(self):
-        """Initialize the ingester."""
-        pass
-
     def ingest_papers_by_topic(
         self,
         topic: str,
@@ -76,16 +71,6 @@ class OpenAlexIngester:
         return stats
 
     def _insert_paper(self, paper: Dict, skip_existing: bool = True) -> bool:
-        """
-        Insert a single paper into the works_raw table.
-
-        Args:
-            paper: OpenAlex paper object
-            skip_existing: If True, skip if paper already exists
-
-        Returns:
-            True if inserted, False if skipped
-        """
         openalex_id = paper.get("id", "").replace("https://openalex.org/", "")
 
         if not openalex_id:
@@ -114,10 +99,10 @@ class OpenAlexIngester:
         abstract = self._extract_abstract(paper)
         pub_date = paper.get("publication_date")
         journal_name = self._extract_journal_name(paper)
-        authors = paper.get("authorships", [])
-        concepts = paper.get("concepts", [])
+        authors = json.dumps(paper.get("authorships", []))  # Convert to JSON string
+        concepts = json.dumps(paper.get("concepts", []))    # Convert to JSON string
         citations_count = paper.get("cited_by_count", 0)
-        open_access = paper.get("open_access", {})
+        open_access = json.dumps(paper.get("open_access", {}))  # Convert to JSON string
 
         try:
             execute_query(
@@ -176,7 +161,7 @@ if __name__ == "__main__":
 
     # Test with a small batch
     stats = ingester.ingest_papers_by_topic(
-        topic="state_of_charge", date_range="2024", max_papers=10, is_oa=True
+        topic="state_of_charge", date_range="2024-2025", max_papers=10, is_oa=True
     )
 
     print(f"\n✅ Ingestion Results:")
