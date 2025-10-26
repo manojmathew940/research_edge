@@ -9,6 +9,7 @@ from typing import Optional, List, Dict
 from datetime import datetime
 
 from src.openalex.client import get_papers_by_topic
+from src.openalex.pdf_fetcher import fetch_pdf_for_paper
 from src.database.connection import execute_query
 
 # Set up logging
@@ -24,6 +25,7 @@ class OpenAlexIngester:
         max_papers: int = 1000,
         is_oa: bool = True,
         skip_existing: bool = True,
+        fetch_pdfs: bool = False,
     ) -> Dict[str, int]:
         """
         Ingest papers for a topic and store in database.
@@ -34,9 +36,10 @@ class OpenAlexIngester:
             max_papers: Maximum number of papers to retrieve
             is_oa: If True, only return open access papers
             skip_existing: If True, skip papers already in database
+            fetch_pdfs: If True, attempt to download PDFs for inserted papers
 
         Returns:
-            Dict with statistics: {"fetched": 100, "inserted": 85, "skipped": 15}
+            Dict with statistics: {"fetched": 100, "inserted": 85, "skipped": 15, "pdfs_downloaded": 10}
         """
         logger.info(
             f"Starting ingestion for topic '{topic}' with date range '{date_range}'"
@@ -54,10 +57,18 @@ class OpenAlexIngester:
         # Step 2: Insert papers into database
         inserted_count = 0
         skipped_count = 0
+        pdfs_downloaded = 0
 
         for paper in papers:
+            openalex_id = paper.get("id", "").replace("https://openalex.org/", "")
+
             if self._insert_paper(paper, skip_existing):
                 inserted_count += 1
+
+                # Step 3: Optionally fetch PDFs for newly inserted papers
+                if fetch_pdfs and openalex_id:
+                    if fetch_pdf_for_paper(openalex_id):
+                        pdfs_downloaded += 1
             else:
                 skipped_count += 1
 
@@ -65,6 +76,7 @@ class OpenAlexIngester:
             "fetched": len(papers),
             "inserted": inserted_count,
             "skipped": skipped_count,
+            "pdfs_downloaded": pdfs_downloaded,
         }
 
         logger.info(f"Ingestion complete: {stats}")
@@ -89,8 +101,8 @@ class OpenAlexIngester:
         insert_query = """
             INSERT INTO works_raw (
                 openalex_id, doi, title, abstract, publication_date,
-                journal_name, authors, concepts, citations_count, open_access
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                journal_name, authors, concepts, citations_count, open_access, best_oa_location
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
 
         # Extract and transform data
@@ -100,9 +112,12 @@ class OpenAlexIngester:
         pub_date = paper.get("publication_date")
         journal_name = self._extract_journal_name(paper)
         authors = json.dumps(paper.get("authorships", []))  # Convert to JSON string
-        concepts = json.dumps(paper.get("concepts", []))    # Convert to JSON string
+        concepts = json.dumps(paper.get("concepts", []))  # Convert to JSON string
         citations_count = paper.get("cited_by_count", 0)
         open_access = json.dumps(paper.get("open_access", {}))  # Convert to JSON string
+        best_oa_location = json.dumps(
+            paper.get("best_oa_location", {})
+        )  # Convert to JSON string
 
         try:
             execute_query(
@@ -118,6 +133,7 @@ class OpenAlexIngester:
                     concepts,
                     citations_count,
                     open_access,
+                    best_oa_location,
                 ),
             )
             logger.debug(f"Inserted paper {openalex_id}")
@@ -156,16 +172,17 @@ class OpenAlexIngester:
 
 
 if __name__ == "__main__":
-    # Simple test of the ingester
     ingester = OpenAlexIngester()
 
-    # Test with a small batch
     stats = ingester.ingest_papers_by_topic(
-        topic="state_of_charge", date_range="2024-2025", max_papers=10, is_oa=True
+        topic="state_of_charge",
+        date_range="2024-2025",
+        max_papers=200,
+        is_oa=True,
+        fetch_pdfs=True,
     )
 
-    print(f"\n✅ Ingestion Results:")
-    print(f"   Fetched: {stats['fetched']} papers")
-    print(f"   Inserted: {stats['inserted']} papers")
-    print(f"   Skipped: {stats['skipped']} papers")
-    print("\n🔍 Check your database to see the new papers!")
+    print(f"Fetched: {stats['fetched']} papers")
+    print(f"Inserted: {stats['inserted']} papers")
+    print(f"Skipped: {stats['skipped']} papers")
+    print(f"PDFs Downloaded: {stats['pdfs_downloaded']} papers")

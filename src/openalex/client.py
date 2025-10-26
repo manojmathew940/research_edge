@@ -97,6 +97,7 @@ def get_papers_by_topic(
             "page": page,
             "sort": "cited_by_count:desc",
             "filter": filter_str,
+            "select": "id,title,display_name,doi,publication_date,authorships,concepts,cited_by_count,open_access,best_oa_location,abstract_inverted_index",
         }
 
         # Debug: Print the filter being sent

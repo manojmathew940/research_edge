@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS works_raw (
     citations_count INTEGER DEFAULT 0,
     referenced_works JSONB,
     open_access JSONB,
-    primary_location JSONB,
+    best_oa_location JSONB,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
