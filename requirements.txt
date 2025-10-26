@@ -5,4 +5,7 @@ psycopg2-binary==2.9.9
 requests==2.31.0
 
 # Utilities
-python-dotenv==1.0.0 
+python-dotenv==1.0.0
+
+# CLI (optional, for scripts/run_pipeline.py)
+click==8.1.7 

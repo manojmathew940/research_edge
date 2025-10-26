@@ -171,18 +171,114 @@ class OpenAlexIngester:
         return None
 
 
-if __name__ == "__main__":
-    ingester = OpenAlexIngester()
+def main():
+    """
+    CLI entry point for OpenAlex paper ingestion.
+    """
+    import argparse
 
-    stats = ingester.ingest_papers_by_topic(
-        topic="state_of_charge",
-        date_range="2024-2025",
-        max_papers=200,
-        is_oa=True,
-        fetch_pdfs=True,
+    parser = argparse.ArgumentParser(
+        description="Ingest academic papers from OpenAlex API into PostgreSQL database",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  # Ingest 100 SOC papers from 2024-2025 (with PDFs)
+  python -m src.pipeline.openalex.ingester --topic state_of_charge --date-range 2024-2025 --max-papers 100 --fetch-pdfs
+
+  # Ingest 50 battery papers (metadata only, no PDFs)
+  python -m src.pipeline.openalex.ingester --topic battery --max-papers 50
+
+  # Ingest all open-access and non-open-access papers
+  python -m src.pipeline.openalex.ingester --topic balancing --no-oa-only --max-papers 200
+        """,
     )
 
-    print(f"Fetched: {stats['fetched']} papers")
-    print(f"Inserted: {stats['inserted']} papers")
-    print(f"Skipped: {stats['skipped']} papers")
-    print(f"PDFs Downloaded: {stats['pdfs_downloaded']} papers")
+    parser.add_argument(
+        "--topic",
+        type=str,
+        required=True,
+        help='Research topic to search for (e.g., "state_of_charge", "battery", "soh")',
+    )
+
+    parser.add_argument(
+        "--date-range",
+        type=str,
+        default=None,
+        help='Date range for papers (format: "YYYY-YYYY", e.g., "2020-2024"). If not provided, searches all dates.',
+    )
+
+    parser.add_argument(
+        "--max-papers",
+        type=int,
+        default=100,
+        help="Maximum number of papers to fetch (default: 100)",
+    )
+
+    parser.add_argument(
+        "--no-oa-only",
+        action="store_false",
+        dest="is_oa",
+        help="Include non-open-access papers (default: only open-access)",
+    )
+
+    parser.add_argument(
+        "--fetch-pdfs",
+        action="store_true",
+        help="Download PDFs for papers (default: False)",
+    )
+
+    parser.add_argument(
+        "--skip-existing",
+        action="store_true",
+        default=True,
+        help="Skip papers that already exist in database (default: True)",
+    )
+
+    args = parser.parse_args()
+
+    # Display configuration
+    print("=" * 60)
+    print("OpenAlex Paper Ingestion")
+    print("=" * 60)
+    print(f"Topic: {args.topic}")
+    print(f"Date Range: {args.date_range or 'All dates'}")
+    print(f"Max Papers: {args.max_papers}")
+    print(f"Open Access Only: {args.is_oa}")
+    print(f"Fetch PDFs: {args.fetch_pdfs}")
+    print(f"Skip Existing: {args.skip_existing}")
+    print("=" * 60)
+    print()
+
+    # Run ingestion
+    ingester = OpenAlexIngester()
+
+    try:
+        stats = ingester.ingest_papers_by_topic(
+            topic=args.topic,
+            date_range=args.date_range,
+            max_papers=args.max_papers,
+            is_oa=args.is_oa,
+            fetch_pdfs=args.fetch_pdfs,
+        )
+
+        # Display results
+        print()
+        print("=" * 60)
+        print("Ingestion Complete!")
+        print("=" * 60)
+        print(f"✓ Fetched: {stats['fetched']} papers")
+        print(f"✓ Inserted: {stats['inserted']} papers")
+        print(f"✓ Skipped: {stats['skipped']} papers (already in database)")
+        print(f"✓ PDFs Downloaded: {stats['pdfs_downloaded']} papers")
+        print("=" * 60)
+
+    except KeyboardInterrupt:
+        print("\n\nIngestion interrupted by user. Exiting gracefully...")
+    except Exception as e:
+        print(f"\n\nError during ingestion: {e}")
+        logger.exception("Ingestion failed with exception:")
+        exit(1)
+
+
+if __name__ == "__main__":
+    main()

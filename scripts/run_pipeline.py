@@ -13,16 +13,11 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from src.pipeline.openalex.ingester import OpenAlexIngester
-from src.pipeline.pdf_acquisition.downloader import PDFDownloader
-from src.pipeline.text_processing.grobid_parser import GrobidParser
-from src.pipeline.search_index.indexer import HybridSearchIndexer
-from src.pipeline.knowledge_graph.graph_builder import KnowledgeGraphBuilder
-from src.evaluation.benchmark import GraphRAGBenchmark
-from config.settings import settings
 
 # Configure logging
 logging.basicConfig(
-    level=getattr(logging, settings.LOG_LEVEL), format=settings.LOG_FORMAT
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
@@ -34,9 +29,28 @@ def cli():
 
 
 @cli.command()
-def harvest():
+@click.option("--topic", required=True, help='Research topic (e.g., "state_of_charge")')
+@click.option("--date-range", default=None, help='Date range (e.g., "2020-2024")')
+@click.option("--max-papers", default=100, help="Maximum papers to fetch")
+@click.option("--oa-only/--no-oa-only", default=True, help="Open access papers only")
+@click.option("--fetch-pdfs", is_flag=True, help="Download PDFs")
+def harvest(topic, date_range, max_papers, oa_only, fetch_pdfs):
     """Harvest metadata from OpenAlex."""
-    print("TODO: Implement OpenAlex harvesting")
+    logger.info(f"Starting OpenAlex ingestion for topic: {topic}")
+
+    ingester = OpenAlexIngester()
+    stats = ingester.ingest_papers_by_topic(
+        topic=topic,
+        date_range=date_range,
+        max_papers=max_papers,
+        is_oa=oa_only,
+        fetch_pdfs=fetch_pdfs,
+    )
+
+    click.echo(f"\n✓ Fetched: {stats['fetched']} papers")
+    click.echo(f"✓ Inserted: {stats['inserted']} papers")
+    click.echo(f"✓ Skipped: {stats['skipped']} papers")
+    click.echo(f"✓ PDFs Downloaded: {stats['pdfs_downloaded']} papers")
 
 
 @cli.command()
